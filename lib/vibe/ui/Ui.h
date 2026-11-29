@@ -6,6 +6,7 @@
 
 #include <array>
 #include <cmath>
+#include <vector>
 
 #include "vibe/core/Input.h"
 #include "vibe/render/Renderer.h"
@@ -38,48 +39,64 @@ struct TextStyle {
     bool shadow = false;
 };
 
-// Icons from assets/ui/ (plan 04). The single-color ones are loaded as
-// white masks and tinted; the art ones keep their colors (tint white).
-// The UI's icons (2026-10-22): assets/ui/art/, made by tools/gen_ui_art.py in
-// the UI's gilded style. Glyphs are white masks tinted at draw time; the
-// color icons keep their colors (tint white).
-enum class Icon {
-    // Glyphs
-    User,
-    Lock,
-    ChevronLeft,
-    ChevronRight,
-    Gear,
-    Refresh,
-    Exit,
-    Music,
-    MusicOff,
-    Sound,
-    SoundOff,
-    Plus,
-    Chat,
-    Send,
-    Check,
-    Star,
-    Fullscreen,
-    FullscreenExit,
-    // Color icons
-    Diamond,
-    Battle,
-    Trophy,
-    Podium,
-    MedalGold,
-    MedalSilver,
-    MedalBronze,
-    Hammer,
-    IronHammer,
-    // Pixel art (sampled as pixel art)
-    Logo,
-    Level,
-    AvatarGold,
-    AvatarSilver,
-    Count
+enum class IconStyle { Mask, Color, Pixel };
+
+class Icon {
+public:
+    constexpr Icon() = default;
+    constexpr explicit Icon(std::size_t id) : id_(id) {}
+    constexpr std::size_t id() const { return id_; }
+    constexpr bool operator==(const Icon&) const = default;
+
+    static const Icon User;
+    static const Icon Lock;
+    static const Icon ChevronLeft;
+    static const Icon ChevronRight;
+    static const Icon Gear;
+    static const Icon Refresh;
+    static const Icon Exit;
+    static const Icon Music;
+    static const Icon MusicOff;
+    static const Icon Sound;
+    static const Icon SoundOff;
+    static const Icon Plus;
+    static const Icon Chat;
+    static const Icon Send;
+    static const Icon Check;
+    static const Icon Star;
+    static const Icon Fullscreen;
+    static const Icon FullscreenExit;
+    static const Icon Level;
+    static const Icon AvatarGold;
+    static const Icon AvatarSilver;
+
+    static constexpr std::size_t kBuiltInCount = 21;
+
+private:
+    std::size_t id_ = 0;
 };
+
+inline constexpr Icon Icon::User{0};
+inline constexpr Icon Icon::Lock{1};
+inline constexpr Icon Icon::ChevronLeft{2};
+inline constexpr Icon Icon::ChevronRight{3};
+inline constexpr Icon Icon::Gear{4};
+inline constexpr Icon Icon::Refresh{5};
+inline constexpr Icon Icon::Exit{6};
+inline constexpr Icon Icon::Music{7};
+inline constexpr Icon Icon::MusicOff{8};
+inline constexpr Icon Icon::Sound{9};
+inline constexpr Icon Icon::SoundOff{10};
+inline constexpr Icon Icon::Plus{11};
+inline constexpr Icon Icon::Chat{12};
+inline constexpr Icon Icon::Send{13};
+inline constexpr Icon Icon::Check{14};
+inline constexpr Icon Icon::Star{15};
+inline constexpr Icon Icon::Fullscreen{16};
+inline constexpr Icon Icon::FullscreenExit{17};
+inline constexpr Icon Icon::Level{18};
+inline constexpr Icon Icon::AvatarGold{19};
+inline constexpr Icon Icon::AvatarSilver{20};
 
 // The pixel-art nine-slice frames (assets/ui/art/, tools/gen_ui_art.py),
 // drawn at kPixel design units per art pixel so every frame has the same
@@ -168,6 +185,7 @@ public:
 
     // Loads the icons once (logs a missing file; that icon draws nothing).
     void loadIcons();
+    void loadIcon(Icon icon, const char* path, IconStyle style);
     void releaseIcons();
     // The icon fitted inside `rect`, keeping its aspect ratio.
     void icon(Icon icon, const ScreenRect& rect, Color tint);
@@ -222,7 +240,7 @@ private:
     int publishedCount_ = 0;
     std::string typed_;
     ScreenRect fullscreenButton_;
-    std::array<Texture, static_cast<std::size_t>(Icon::Count)> icons_;
+    std::vector<Texture> icons_;
     std::array<Texture, static_cast<std::size_t>(Frame::Count)> frames_;
     // A frame whose file failed is not loaded again every frame.
     std::array<bool, static_cast<std::size_t>(Frame::Count)> frameFailed_{};

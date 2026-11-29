@@ -105,54 +105,47 @@ void Ui::loadIcons() {
     struct Source {
         Icon icon;
         const char* path;
-        bool mask;
-        bool pixel = false;
+        IconStyle style;
     };
     static constexpr Source kSources[] = {
-        {Icon::User, "assets/ui/art/glyph-user.png", true},
-        {Icon::Lock, "assets/ui/art/glyph-lock.png", true},
-        {Icon::ChevronLeft, "assets/ui/art/glyph-chevron-left.png", true},
-        {Icon::ChevronRight, "assets/ui/art/glyph-chevron-right.png", true},
-        {Icon::Gear, "assets/ui/art/glyph-gear.png", true},
-        {Icon::Refresh, "assets/ui/art/glyph-refresh.png", true},
-        {Icon::Exit, "assets/ui/art/glyph-exit.png", true},
-        {Icon::Music, "assets/ui/art/glyph-music.png", true},
-        {Icon::MusicOff, "assets/ui/art/glyph-music-off.png", true},
-        {Icon::Sound, "assets/ui/art/glyph-sound.png", true},
-        {Icon::SoundOff, "assets/ui/art/glyph-sound-off.png", true},
-        {Icon::Plus, "assets/ui/art/glyph-plus.png", true},
-        {Icon::Chat, "assets/ui/art/glyph-chat.png", true},
-        {Icon::Send, "assets/ui/art/glyph-send.png", true},
-        {Icon::Check, "assets/ui/art/glyph-check.png", true},
-        {Icon::Star, "assets/ui/art/glyph-star.png", true},
-        {Icon::Fullscreen, "assets/ui/art/glyph-fullscreen.png", true},
-        {Icon::FullscreenExit, "assets/ui/art/glyph-fullscreen-exit.png", true},
-        {Icon::Diamond, "assets/ui/art/diamond.png", false},
-        {Icon::Battle, "assets/ui/art/battle.png", false},
-        {Icon::Trophy, "assets/ui/art/trophy.png", false},
-        {Icon::Podium, "assets/ui/art/podium.png", false},
-        {Icon::MedalGold, "assets/ui/art/medal-gold.png", false},
-        {Icon::MedalSilver, "assets/ui/art/medal-silver.png", false},
-        {Icon::MedalBronze, "assets/ui/art/medal-bronze.png", false},
-        {Icon::Hammer, "assets/ui/art/hammer-SH.png", false},
-        {Icon::IronHammer, "assets/ui/art/hammer-IH.png", false},
-        {Icon::Logo, "assets/ui/art/logo.png", false, true},
-        {Icon::Level, "assets/ui/art/level.png", false, true},
-        {Icon::AvatarGold, "assets/ui/art/avatar-gold.png", false, true},
-        {Icon::AvatarSilver, "assets/ui/art/avatar-silver.png", false, true},
+        {Icon::User, "assets/ui/art/glyph-user.png", IconStyle::Mask},
+        {Icon::Lock, "assets/ui/art/glyph-lock.png", IconStyle::Mask},
+        {Icon::ChevronLeft, "assets/ui/art/glyph-chevron-left.png", IconStyle::Mask},
+        {Icon::ChevronRight, "assets/ui/art/glyph-chevron-right.png", IconStyle::Mask},
+        {Icon::Gear, "assets/ui/art/glyph-gear.png", IconStyle::Mask},
+        {Icon::Refresh, "assets/ui/art/glyph-refresh.png", IconStyle::Mask},
+        {Icon::Exit, "assets/ui/art/glyph-exit.png", IconStyle::Mask},
+        {Icon::Music, "assets/ui/art/glyph-music.png", IconStyle::Mask},
+        {Icon::MusicOff, "assets/ui/art/glyph-music-off.png", IconStyle::Mask},
+        {Icon::Sound, "assets/ui/art/glyph-sound.png", IconStyle::Mask},
+        {Icon::SoundOff, "assets/ui/art/glyph-sound-off.png", IconStyle::Mask},
+        {Icon::Plus, "assets/ui/art/glyph-plus.png", IconStyle::Mask},
+        {Icon::Chat, "assets/ui/art/glyph-chat.png", IconStyle::Mask},
+        {Icon::Send, "assets/ui/art/glyph-send.png", IconStyle::Mask},
+        {Icon::Check, "assets/ui/art/glyph-check.png", IconStyle::Mask},
+        {Icon::Star, "assets/ui/art/glyph-star.png", IconStyle::Mask},
+        {Icon::Fullscreen, "assets/ui/art/glyph-fullscreen.png", IconStyle::Mask},
+        {Icon::FullscreenExit, "assets/ui/art/glyph-fullscreen-exit.png", IconStyle::Mask},
+        {Icon::Level, "assets/ui/art/level.png", IconStyle::Pixel},
+        {Icon::AvatarGold, "assets/ui/art/avatar-gold.png", IconStyle::Pixel},
+        {Icon::AvatarSilver, "assets/ui/art/avatar-silver.png", IconStyle::Pixel},
     };
     for (const Source& source : kSources) {
-        icons_[static_cast<std::size_t>(source.icon)] =
-            source.mask    ? renderer_.loadPngMask(source.path, TextureFilter::PixelArt)
-            : source.pixel ? renderer_.loadPng(source.path, TextureFilter::PixelArt)
-                           : renderer_.loadPng(source.path);
+        loadIcon(source.icon, source.path, source.style);
     }
 }
 
-void Ui::releaseIcons() {
-    for (Texture& texture : icons_) {
-        texture = Texture();
+void Ui::loadIcon(Icon icon, const char* path, IconStyle style) {
+    if (icon.id() >= icons_.size()) {
+        icons_.resize(icon.id() + 1);
     }
+    icons_[icon.id()] = style == IconStyle::Mask    ? renderer_.loadPngMask(path, TextureFilter::PixelArt)
+                        : style == IconStyle::Pixel ? renderer_.loadPng(path, TextureFilter::PixelArt)
+                                                    : renderer_.loadPng(path);
+}
+
+void Ui::releaseIcons() {
+    icons_.clear();
     for (Texture& texture : frames_) {
         texture = Texture();
     }
@@ -211,13 +204,19 @@ void Ui::frame(Frame which, const ScreenRect& rect, Color tint) {
 }
 
 float Ui::iconAspect(Icon icon) const {
-    const Texture& texture = icons_[static_cast<std::size_t>(icon)];
+    if (icon.id() >= icons_.size()) {
+        return 1.0f;
+    }
+    const Texture& texture = icons_[icon.id()];
     return texture.valid() && texture.height() > 0 ? static_cast<float>(texture.width()) / static_cast<float>(texture.height())
                                                    : 1.0f;
 }
 
 void Ui::icon(Icon icon, const ScreenRect& rect, Color tint) {
-    const Texture& texture = icons_[static_cast<std::size_t>(icon)];
+    if (icon.id() >= icons_.size()) {
+        return;
+    }
+    const Texture& texture = icons_[icon.id()];
     if (!texture.valid() || rect.w <= 0.0f || rect.h <= 0.0f) {
         return;
     }
