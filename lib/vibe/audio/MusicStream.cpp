@@ -145,16 +145,22 @@ void MusicStream::Impl::start() {
     if (!vorbis_) {
         return;
     }
+    SDL_LockAudioStream(stream_);
     SDL_ClearAudioStream(stream_);
     stb_vorbis_seek_start(vorbis_);
     playing_ = true;
     topUp();
+    SDL_UnlockAudioStream(stream_);
 }
 
 void MusicStream::Impl::stop() {
-    playing_ = false;
     if (stream_) {
+        SDL_LockAudioStream(stream_);
+        playing_ = false;
         SDL_ClearAudioStream(stream_);
+        SDL_UnlockAudioStream(stream_);
+    } else {
+        playing_ = false;
     }
 }
 
@@ -165,11 +171,13 @@ void MusicStream::Impl::seekBeforeEnd(float seconds) {
     }
     const auto back = static_cast<unsigned>(seconds * static_cast<float>(sampleRate_));
     const unsigned target = totalSamples_ > back ? totalSamples_ - back : 0;
+    SDL_LockAudioStream(stream_);
     SDL_ClearAudioStream(stream_);
     if (!stb_vorbis_seek(vorbis_, target)) {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "audio: seek to sample %u failed", target);
     }
     topUp();
+    SDL_UnlockAudioStream(stream_);
 }
 #endif
 
@@ -177,7 +185,10 @@ float MusicStream::Impl::decodedSeconds() const {
     if (!vorbis_) {
         return 0.0f;
     }
-    return static_cast<float>(stb_vorbis_get_playback_sample_offset(vorbis_)) / static_cast<float>(sampleRate_);
+    SDL_LockAudioStream(stream_);
+    const int offset = stb_vorbis_get_playback_sample_offset(vorbis_);
+    SDL_UnlockAudioStream(stream_);
+    return static_cast<float>(offset) / static_cast<float>(sampleRate_);
 }
 
 float MusicStream::Impl::queuedSeconds() const {
