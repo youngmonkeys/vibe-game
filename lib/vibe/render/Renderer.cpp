@@ -10,6 +10,7 @@
 #include <array>
 #include <cmath>
 
+#include "vibe/render/Renderer3D.h"
 #include "vibe/sdl/Sdl.h"
 
 namespace vibe {
@@ -91,6 +92,34 @@ bool Renderer::create(const char* title, int width, int height) {
         return false;
     }
     backend_->window = window;
+#if defined(VIBE_RENDER_3D) && !defined(__EMSCRIPTEN__)
+#ifdef VIBE_DEV
+    constexpr bool kGpuDebug = true;
+#else
+    constexpr bool kGpuDebug = false;
+#endif
+    backend_->gpu = SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_MSL | SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_DXIL,
+                                        kGpuDebug, nullptr);
+    if (backend_->gpu) {
+        backend_->renderer = SDL_CreateGPURenderer(backend_->gpu, window);
+        if (backend_->renderer) {
+            SDL_SetRenderVSync(backend_->renderer, 1);
+        } else {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "SDL_CreateGPURenderer failed: %s", SDL_GetError());
+            SDL_DestroyGPUDevice(backend_->gpu);
+            backend_->gpu = nullptr;
+        }
+    } else {
+        SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "SDL_CreateGPUDevice failed: %s", SDL_GetError());
+    }
+    if (backend_->renderer) {
+        if (!SDL_SetRenderDrawBlendMode(backend_->renderer, SDL_BLENDMODE_BLEND)) {
+            SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "SDL_SetRenderDrawBlendMode failed: %s", SDL_GetError());
+        }
+        SDL_Log("renderer: %s (gpu %s)", SDL_GetRendererName(backend_->renderer), SDL_GetGPUDeviceDriver(backend_->gpu));
+        return true;
+    }
+#endif
     const SDL_PropertiesID props = SDL_CreateProperties();
     if (!props) {
         SDL_LogError(SDL_LOG_CATEGORY_APPLICATION, "SDL_CreateProperties failed: %s", SDL_GetError());
@@ -113,10 +142,24 @@ bool Renderer::create(const char* title, int width, int height) {
     return true;
 }
 
+Renderer3D& Renderer::renderer3D() {
+    if (!renderer3D_) {
+        renderer3D_ = std::make_unique<Renderer3D>(*this);
+    }
+    return *renderer3D_;
+}
+
 void Renderer::destroy() {
+    if (renderer3D_) {
+        renderer3D_->destroy();
+    }
     if (backend_->renderer) {
         SDL_DestroyRenderer(backend_->renderer);
         backend_->renderer = nullptr;
+    }
+    if (backend_->gpu) {
+        SDL_DestroyGPUDevice(backend_->gpu);
+        backend_->gpu = nullptr;
     }
     if (backend_->window) {
         SDL_DestroyWindow(backend_->window);

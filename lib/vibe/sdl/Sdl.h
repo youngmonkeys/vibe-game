@@ -1,6 +1,7 @@
 #pragma once
 
 #include <SDL3/SDL_events.h>
+#include <SDL3/SDL_gpu.h>
 #include <SDL3/SDL_render.h>
 #include <SDL3/SDL_video.h>
 
@@ -12,6 +13,7 @@ namespace vibe {
 struct Renderer::Backend {
     SDL_Window* window = nullptr;
     SDL_Renderer* renderer = nullptr;
+    SDL_GPUDevice* gpu = nullptr;
 };
 
 namespace sdl {

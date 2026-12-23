@@ -9,6 +9,8 @@
 
 namespace vibe {
 
+class Renderer3D;
+
 // How a texture is sampled when scaled (SDL_ScaleMode).
 enum class TextureFilter {
     Linear,
@@ -74,6 +76,7 @@ public:
     void endFrame();
 
     Backend& backend() const { return *backend_; }
+    Renderer3D& renderer3D();
     // Mouse and touch events carry CSS pixels; drawing uses canvas pixels.
     // Converts the event's coordinates in place. Plan 11's widgets hit-test
     // in canvas pixels.
@@ -186,6 +189,7 @@ private:
     Texture createTextureFromSurface(void* surface, TextureFilter filter = TextureFilter::Linear);
 
     std::unique_ptr<Backend> backend_;
+    std::unique_ptr<Renderer3D> renderer3D_;
     Camera camera_;
     Viewport viewport_;
     bool inFrame_ = false;

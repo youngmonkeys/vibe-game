@@ -88,9 +88,10 @@ endfunction()
 #     ZONE <EzyFox zone name> APP <EzyFox app name>
 #     [SOURCE_DIR <dir, default src>] [ASSETS_DIR <dir, default assets>] [PLATFORM_DIR <dir, default platform>]
 #     [DEV_DIRS <dirs under SOURCE_DIR compiled into dev builds only>...]
-#     [WEB_DEV_EXPORTS <extra C functions the dev page calls, like _my_dev_hook>...])
+#     [WEB_DEV_EXPORTS <extra C functions the dev page calls, like _my_dev_hook>...]
+#     [RENDER_3D])
 function(vibe_add_game target)
-    cmake_parse_arguments(PARSE_ARGV 1 G "" "NAME;ORG;ID;BUNDLE_ID;ZONE;APP;SOURCE_DIR;ASSETS_DIR;PLATFORM_DIR"
+    cmake_parse_arguments(PARSE_ARGV 1 G "RENDER_3D" "NAME;ORG;ID;BUNDLE_ID;ZONE;APP;SOURCE_DIR;ASSETS_DIR;PLATFORM_DIR"
         "DEV_DIRS;WEB_DEV_EXPORTS")
     foreach(required NAME ORG ID BUNDLE_ID ZONE APP)
         if(NOT G_${required})
@@ -141,7 +142,11 @@ function(vibe_add_game target)
     target_compile_definitions(${target} PRIVATE
         VIBE_APP_NAME="${G_NAME}" VIBE_APP_ORG="${G_ORG}" VIBE_APP_ID="${G_ID}"
         VIBE_ZONE_NAME="${G_ZONE}" VIBE_SOCKET_APP_NAME="${G_APP}")
-    target_link_libraries(${target} PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf nlohmann_json::nlohmann_json vibe_stb_vorbis)
+    if(G_RENDER_3D)
+        target_compile_definitions(${target} PRIVATE VIBE_RENDER_3D=1)
+    endif()
+    target_link_libraries(${target} PRIVATE SDL3::SDL3 SDL3_ttf::SDL3_ttf nlohmann_json::nlohmann_json vibe_stb_vorbis
+        vibe_cgltf)
     if(VIBE_DEV_BUILD)
         target_link_libraries(${target} PRIVATE vibe_imgui)
     endif()
