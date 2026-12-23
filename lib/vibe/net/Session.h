@@ -146,6 +146,9 @@ public:
     // this directly.
     bool connectTo(const std::string& socketUrl, const std::string& socketAccessToken);
 
+    bool connectConfigured();
+    bool hasConfiguredSocketUrl() const { return !config_.socketUrl.empty(); }
+
     // Plan 07's room switch: drops the current socket and dials `webSocketUrl`
     // with the socket access token kept from the login. The tokens survive;
     // onSessionReady or onSessionFailed follows. Only when Ready.

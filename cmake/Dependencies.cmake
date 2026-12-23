@@ -43,7 +43,12 @@ FetchContent_Declare(stb_vorbis
     DOWNLOAD_NO_EXTRACT TRUE
     SYSTEM)
 
-FetchContent_MakeAvailable(SDL3 nlohmann_json stb_vorbis)
+FetchContent_Declare(cgltf
+    URL https://github.com/jkuhlmann/cgltf/archive/refs/tags/v1.15.tar.gz
+    URL_HASH SHA256=84e352092e5cd6aab7f66de62ddb66beb5e6f18d412ca9d12950d7a55bfef25a
+    SYSTEM)
+
+FetchContent_MakeAvailable(SDL3 nlohmann_json stb_vorbis cgltf)
 if(APPLE)
     target_compile_options(SDL3-static INTERFACE "--system-header-prefix=SDL3/")
 endif()
@@ -92,6 +97,9 @@ endif()
 
 # SYSTEM, so the decoder's warnings never trip this repo's -Werror.
 # lib/vibe/audio/Vorbis.cpp compiles the implementation.
+add_library(vibe_cgltf INTERFACE)
+target_include_directories(vibe_cgltf SYSTEM INTERFACE "${cgltf_SOURCE_DIR}")
+
 add_library(vibe_stb_vorbis INTERFACE)
 target_include_directories(vibe_stb_vorbis SYSTEM INTERFACE "${stb_vorbis_SOURCE_DIR}")
 

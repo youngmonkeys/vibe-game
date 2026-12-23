@@ -269,6 +269,14 @@ bool Session::openRedirect(std::string_view targetUri) {
     return opened;
 }
 
+bool Session::connectConfigured() {
+    if (state_ != State::ChooseServer || config_.socketUrl.empty() || socketAccessToken_.empty()) {
+        return false;
+    }
+    SDL_Log("session: no game server picked; dialing the socket URL from configs.json");
+    return connectTo(config_.socketUrl, socketAccessToken_);
+}
+
 bool Session::connectTo(const std::string& socketUrl, const std::string& socketAccessToken) {
     std::string error;
     if (!checkSocketUrl(socketUrl, kRequireSecure, error)) {
