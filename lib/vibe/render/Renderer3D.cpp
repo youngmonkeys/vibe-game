@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <cstring>
 #include <unordered_map>
 
@@ -18,17 +19,38 @@
 
 #if defined(VIBE_RENDER_3D) && !defined(__EMSCRIPTEN__)
 #define VIBE_HAS_GPU_3D 1
+#define VIBE_HAS_GL_3D 0
 #include "vibe/render/Shaders3D.h"
+#elif defined(VIBE_RENDER_3D) && defined(__EMSCRIPTEN__)
+#define VIBE_HAS_GPU_3D 0
+#define VIBE_HAS_GL_3D 1
+#include <GLES3/gl3.h>
+#include "vibe/render/ShadersGl3D.h"
 #else
 #define VIBE_HAS_GPU_3D 0
+#define VIBE_HAS_GL_3D 0
 #endif
 
 namespace vibe {
 
+namespace render3d {
+#if VIBE_HAS_GL_3D
+using GpuBuffer = unsigned int;
+using GpuTexture = unsigned int;
+#else
+using GpuBuffer = SDL_GPUBuffer*;
+using GpuTexture = SDL_GPUTexture*;
+#endif
+} // namespace render3d
+
+using render3d::GpuBuffer;
+using render3d::GpuTexture;
+
 struct Model3D::Part {
-    SDL_GPUBuffer* vertexBuffer = nullptr;
-    SDL_GPUBuffer* indexBuffer = nullptr;
-    SDL_GPUTexture* texture = nullptr;
+    GpuBuffer vertexBuffer{};
+    GpuBuffer indexBuffer{};
+    GpuTexture texture{};
+    unsigned int vertexArray = 0;
     bool ownsTexture = false;
     std::uint32_t indexCount = 0;
     float color[4] = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -36,7 +58,7 @@ struct Model3D::Part {
 
 namespace {
 
-SDL_GPUDevice* g_liveDevice = nullptr;
+void* g_liveDevice = nullptr;
 
 struct VertexUniforms {
     float mvp[16];
@@ -131,8 +153,24 @@ void Model3D::reset() {
     if (!parts_) {
         return;
     }
-    SDL_GPUDevice* device = static_cast<SDL_GPUDevice*>(device_);
-    if (device && device == g_liveDevice) {
+    if (device_ && device_ == g_liveDevice) {
+#if VIBE_HAS_GL_3D
+        for (Part& part : *parts_) {
+            if (part.vertexArray) {
+                glDeleteVertexArrays(1, &part.vertexArray);
+            }
+            if (part.vertexBuffer) {
+                glDeleteBuffers(1, &part.vertexBuffer);
+            }
+            if (part.indexBuffer) {
+                glDeleteBuffers(1, &part.indexBuffer);
+            }
+            if (part.texture && part.ownsTexture) {
+                glDeleteTextures(1, &part.texture);
+            }
+        }
+#else
+        SDL_GPUDevice* device = static_cast<SDL_GPUDevice*>(device_);
         for (Part& part : *parts_) {
             if (part.vertexBuffer) {
                 SDL_ReleaseGPUBuffer(device, part.vertexBuffer);
@@ -144,6 +182,7 @@ void Model3D::reset() {
                 SDL_ReleaseGPUTexture(device, part.texture);
             }
         }
+#endif
     }
     delete parts_;
     parts_ = nullptr;
@@ -178,14 +217,32 @@ struct Renderer3D::Impl {
     std::vector<ParticleVertex> particleVertices;
     std::vector<ParticleBatch> particleBatches;
     std::vector<std::uint32_t> particleOrder;
+    bool particlesAvailable = false;
+    unsigned int glProgram = 0;
+    int glMvp = -1;
+    int glModel = -1;
+    int glColor = -1;
+    int glLightDirection = -1;
+    int glLightColor = -1;
+    int glAmbient = -1;
+    int glTexture = -1;
+    unsigned int glWhite = 0;
+    unsigned int glParticleProgram = 0;
+    int glParticleViewProjection = -1;
+    int glParticleTexture = -1;
+    unsigned int glParticleTextureId = 0;
+    unsigned int glParticleBuffer = 0;
+    unsigned int glParticleArray = 0;
+    unsigned int glFramebuffer = 0;
+    unsigned int glDepthBuffer = 0;
 
     explicit Impl(Renderer& owner) : renderer(owner) {}
 
     bool init();
     void release();
-    SDL_GPUTexture* uploadTexture(SDL_Surface* surface);
-    SDL_GPUTexture* loadTexture(const std::string& path);
-    SDL_GPUTexture* loadTextureFromMemory(const void* data, std::size_t size);
+    GpuTexture uploadTexture(SDL_Surface* surface);
+    GpuTexture loadTexture(const std::string& path);
+    GpuTexture loadTextureFromMemory(const void* data, std::size_t size);
     bool uploadPart(Model3D::Part& part, const std::vector<Vertex3D>& vertices,
                     const std::vector<std::uint32_t>& indices);
     bool ensureTargets(int width, int height);
@@ -193,6 +250,10 @@ struct Renderer3D::Impl {
     bool ensureParticleBuffer(std::uint32_t vertexCount);
     void releaseParticles();
     Model3D makeModel(std::vector<Model3D::Part>* parts, const Bounds3D& bounds);
+#if VIBE_HAS_GL_3D
+    GpuTexture uploadTextureGl(SDL_Surface* source, bool repeat);
+    void renderGl();
+#endif
 };
 
 #if VIBE_HAS_GPU_3D
@@ -345,7 +406,8 @@ bool Renderer3D::Impl::init() {
     if (!white) {
         return false;
     }
-    if (!initParticles(depthFormat)) {
+    particlesAvailable = initParticles(depthFormat);
+    if (!particlesAvailable) {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "3d: particles not available on %s", SDL_GetGPUDeviceDriver(device));
     }
     g_liveDevice = device;
@@ -520,6 +582,7 @@ void Renderer3D::Impl::releaseParticles() {
         particleTransfer = nullptr;
     }
     particleCapacity = 0;
+    particlesAvailable = false;
 }
 
 void Renderer3D::Impl::release() {
@@ -750,6 +813,8 @@ bool Renderer3D::Impl::ensureTargets(int width, int height) {
     return true;
 }
 
+#elif VIBE_HAS_GL_3D
+#include "Renderer3DGl.inl"
 #else
 
 bool Renderer3D::Impl::init() {
@@ -760,9 +825,9 @@ void Renderer3D::Impl::release() {}
 bool Renderer3D::Impl::initParticles(SDL_GPUTextureFormat) { return false; }
 bool Renderer3D::Impl::ensureParticleBuffer(std::uint32_t) { return false; }
 void Renderer3D::Impl::releaseParticles() {}
-SDL_GPUTexture* Renderer3D::Impl::uploadTexture(SDL_Surface*) { return nullptr; }
-SDL_GPUTexture* Renderer3D::Impl::loadTexture(const std::string&) { return nullptr; }
-SDL_GPUTexture* Renderer3D::Impl::loadTextureFromMemory(const void*, std::size_t) { return nullptr; }
+GpuTexture Renderer3D::Impl::uploadTexture(SDL_Surface*) { return {}; }
+GpuTexture Renderer3D::Impl::loadTexture(const std::string&) { return {}; }
+GpuTexture Renderer3D::Impl::loadTextureFromMemory(const void*, std::size_t) { return {}; }
 bool Renderer3D::Impl::uploadPart(Model3D::Part&, const std::vector<Vertex3D>&, const std::vector<std::uint32_t>&) {
     return false;
 }
@@ -773,7 +838,7 @@ bool Renderer3D::Impl::ensureTargets(int, int) { return false; }
 Model3D Renderer3D::Impl::makeModel(std::vector<Model3D::Part>* parts, const Bounds3D& bounds) {
     Model3D model;
     model.parts_ = parts;
-    model.device_ = device;
+    model.device_ = g_liveDevice;
     model.bounds_ = bounds;
     return model;
 }
@@ -796,7 +861,7 @@ Model3D Renderer3D::createMesh(const std::vector<Vertex3D>& vertices, const std:
     toFloats(color, part.color);
     if (texturePath) {
         part.texture = impl_->loadTexture(texturePath);
-        part.ownsTexture = part.texture != nullptr;
+        part.ownsTexture = static_cast<bool>(part.texture);
     }
     Bounds3D bounds;
     bool first = true;
@@ -929,22 +994,22 @@ Model3D Renderer3D::loadModel(const char* path) {
         return {};
     }
     const std::string directory = directoryOf(path);
-    std::unordered_map<const cgltf_image*, SDL_GPUTexture*> textures;
-    auto textureFor = [&](const cgltf_material* material, bool& owns) -> SDL_GPUTexture* {
+    std::unordered_map<const cgltf_image*, GpuTexture> textures;
+    auto textureFor = [&](const cgltf_material* material, bool& owns) -> GpuTexture {
         owns = false;
         if (!material || !material->has_pbr_metallic_roughness) {
-            return nullptr;
+            return {};
         }
         const cgltf_texture* texture = material->pbr_metallic_roughness.base_color_texture.texture;
         if (!texture || !texture->image) {
-            return nullptr;
+            return {};
         }
         const cgltf_image* image = texture->image;
         const auto found = textures.find(image);
         if (found != textures.end()) {
             return found->second;
         }
-        SDL_GPUTexture* loaded = nullptr;
+        GpuTexture loaded{};
         if (image->buffer_view && image->buffer_view->buffer->data) {
             const auto* bytes = static_cast<const Uint8*>(image->buffer_view->buffer->data) + image->buffer_view->offset;
             loaded = impl_->loadTextureFromMemory(bytes, image->buffer_view->size);
@@ -955,7 +1020,7 @@ Model3D Renderer3D::loadModel(const char* path) {
             loaded = impl_->loadTexture(directory + uri);
         }
         textures[image] = loaded;
-        owns = loaded != nullptr;
+        owns = static_cast<bool>(loaded);
         return loaded;
     };
 
@@ -1095,7 +1160,7 @@ void Renderer3D::draw(const Model3D& model, const Mat4& world, Color tint) {
 
 void Renderer3D::drawParticles(const Particle3D* particles, std::size_t count, ParticleBlend blend) {
     Impl& d = *impl_;
-    if (!d.inPass || !particles || count == 0 || !d.particlePipelines[0]) {
+    if (!d.inPass || !particles || count == 0 || !d.particlesAvailable) {
         return;
     }
     const Mat4 world = d.camera.world();
@@ -1240,6 +1305,8 @@ void Renderer3D::end() {
     d.particleVertices.clear();
     d.particleBatches.clear();
     SDL_RenderTexture(sdl::renderer(d.renderer), d.layer, nullptr, nullptr);
+#elif VIBE_HAS_GL_3D
+    impl_->renderGl();
 #endif
 }
 
